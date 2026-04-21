@@ -1,0 +1,72 @@
+---
+- name: Validate input variables
+  ansible.builtin.assert:
+    that:
+      - plex_user is defined and plex_user | length > 0
+    fail_msg: "plex_user must be defined and non-empty"
+
+- name: Install python3-debian (required for deb822_repository)
+  ansible.builtin.apt:
+    name:
+      - python3-debian
+    state: present
+    update_cache: true
+
+- name: Configure ufw application rules
+  when: plex_add_ufw_rules
+  block:
+    - name: Check if ufw applications directory exists
+      ansible.builtin.stat:
+        path: /etc/ufw/applications.d
+      register: ufw_apps_dir
+
+    - name: Create ufw applications directory if it doesn't exist
+      ansible.builtin.file:
+        path: /etc/ufw/applications.d
+        state: directory
+        owner: root
+        group: root
+        mode: 'u=rwx,og=rx'
+      when: not ufw_apps_dir.stat.exists
+
+    - name: Add ufw application rules
+      ansible.builtin.copy:
+        src: "ufw/plexmediaserver"
+        dest: "/etc/ufw/applications.d/plexmediaserver"
+        owner: root
+        group: root
+        mode: 'u=rw,og=r'
+
+- name: Configure Plex repository
+  ansible.builtin.deb822_repository:
+    name: plex
+    types: [deb]
+    uris:
+      - "https://repo.plex.tv/deb"
+    suites: [public]
+    components: [main]
+    signed_by: https://downloads.plex.tv/plex-keys/PlexSign.v2.key # Increase version if they publish a new key
+    state: present
+    enabled: true
+  register: plex_repo_status
+
+- name: Install Plex Server
+  ansible.builtin.apt:
+    name: plexmediaserver
+    state: present
+    update_cache: true
+
+- name: Add plex user to group, if set
+  ansible.builtin.user:
+    name: "{{ plex_user }}"
+    groups: "{{ plex_group }}"
+    append: true
+  when: plex_group is defined and plex_group != '' and plex_group != None
+
+- name: Enable and start Plex Media Server service
+  ansible.builtin.systemd:
+    name: plexmediaserver
+    state: started
+    enabled: true
+  # Service management is broken in Docker containers
+  when: not ansible_facts["virtualization_type"] == 'docker'

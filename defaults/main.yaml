@@ -1,0 +1,10 @@
+---
+# The user under which the Plex Media Server will run
+plex_user: "plex"
+
+# The group under which the Plex Media Server will run. If empty, it's not explicitly added.
+plex_group: ""
+
+# Whether to automatically generate UFW application rules for Plex Media Server. This role will
+# not enable or configure the ufw service itself.
+plex_add_ufw_rules: true

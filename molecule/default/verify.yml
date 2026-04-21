@@ -1,0 +1,42 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Check UFW application profile is present
+      ansible.builtin.stat:
+        path: /etc/ufw/applications.d/plexmediaserver
+      register: ufw_profile
+
+    - name: Assert UFW application profile exists
+      ansible.builtin.assert:
+        that:
+          - ufw_profile.stat.exists
+        fail_msg: "UFW application profile for Plex is missing"
+
+    - name: Check plexmediaserver package is installed
+      ansible.builtin.command: dpkg-query -W -f='${Status}' plexmediaserver
+      register: plex_pkg
+      changed_when: false
+      failed_when: false
+
+    - name: Assert plexmediaserver is installed
+      ansible.builtin.assert:
+        that:
+          - "'install ok installed' in plex_pkg.stdout"
+        fail_msg: "plexmediaserver package is not installed"
+
+    # Service management is broken in Docker containers, skip service check there
+    - name: Get plexmediaserver service status
+      ansible.builtin.systemd:
+        name: plexmediaserver
+      register: plex_service
+      when: not ansible_facts["virtualization_type"] == 'docker'
+
+    - name: Assert plexmediaserver service is enabled
+      ansible.builtin.assert:
+        that:
+          - plex_service.status.UnitFileState == 'enabled'
+        fail_msg: "plexmediaserver service is not enabled"
+      when: not ansible_facts["virtualization_type"] == 'docker'
